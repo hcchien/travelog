@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { API_ORIGIN, APP_ORIGIN, createTestApp, type TestApp } from "./helpers.js";
 
 const CIMD_ID = "https://claude.example/oauth/client.json";
+const CODEX_ID = "https://chatgpt.com/oauth/codex/client.json";
 const REDIRECT = "https://claude.example/api/mcp/auth_callback";
 
 let t: TestApp;
@@ -17,6 +18,12 @@ beforeAll(async () => {
   t = await createTestApp({
     clientMetadata: {
       [CIMD_ID]: { client_id: CIMD_ID, client_name: "Claude", redirect_uris: [REDIRECT] },
+      [CODEX_ID]: {
+        client_id: CODEX_ID,
+        client_name: "Codex",
+        application_type: "native",
+        redirect_uris: ["http://127.0.0.1/callback", "http://localhost/callback"],
+      },
       "https://evil.example/client.json": {
         client_id: "https://other.example/x.json",
         redirect_uris: [REDIRECT],
@@ -158,6 +165,56 @@ describe("探索與未授權", () => {
 });
 
 describe("OAuth 授權", () => {
+  it("Codex loopback 可使用動態 port，換 token 時仍須與授權請求完全相同", async () => {
+    const redirectUri = "http://127.0.0.1:59853/callback";
+    const verifier = randomBytes(32).toString("base64url");
+    const qs = new URLSearchParams({
+      response_type: "code",
+      client_id: CODEX_ID,
+      redirect_uri: redirectUri,
+      state: "codex-state",
+      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+      code_challenge_method: "S256",
+    });
+    const badPath = new URLSearchParams(qs);
+    badPath.set("redirect_uri", "http://127.0.0.1:59853/other");
+    const rejected = await t.app.request(`/oauth/authorize?${badPath}`);
+    expect(rejected.status).toBe(400);
+    expect(rejected.headers.get("location")).toBeNull();
+    const noPkce = new URLSearchParams(qs);
+    noPkce.delete("code_challenge");
+    const pkceError = await t.app.request(`/oauth/authorize?${noPkce}`);
+    expect(pkceError.status).toBe(302);
+    const errorBack = new URL(pkceError.headers.get("location") ?? "");
+    expect(errorBack.origin + errorBack.pathname).toBe(redirectUri);
+    expect(errorBack.searchParams.get("error")).toBe("invalid_request");
+    const res = await t.app.request(`/oauth/authorize?${qs}`);
+    expect(res.status).toBe(302);
+    const id = new URL(res.headers.get("location") ?? "").searchParams.get("request");
+    const decision = await t.request("POST", `/v1/oauth/requests/${id}/decision`, {
+      token: owner.token,
+      body: { approve: true },
+    });
+    const back = new URL(decision.json.redirectTo);
+    expect(back.origin + back.pathname).toBe(redirectUri);
+    expect(back.searchParams.get("state")).toBe("codex-state");
+    expect(back.searchParams.get("iss")).toBe(API_ORIGIN);
+    const exchange = {
+      grant_type: "authorization_code",
+      client_id: CODEX_ID,
+      code: back.searchParams.get("code") as string,
+      code_verifier: verifier,
+      redirect_uri: redirectUri,
+    };
+    const wrongPort = await t.app.request(
+      "/oauth/token",
+      form({ ...exchange, redirect_uri: "http://127.0.0.1:59854/callback" }),
+    );
+    expect(wrongPort.status).toBe(400);
+    expect(await wrongPort.json()).toMatchObject({ error: "invalid_grant" });
+    expect((await t.app.request("/oauth/token", form(exchange))).status).toBe(200);
+  });
+
   it("動態註冊只接受 https 或本機的 redirect_uri", async () => {
     expect((await register("http://evil.example/cb")).status).toBe(400);
     const ok = await register();

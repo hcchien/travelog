@@ -16,6 +16,7 @@ import {
   findClient,
   isAllowedRedirectUri,
 } from "./clients.js";
+import { matchesRedirectUri } from "./redirect.js";
 
 const REQUEST_TTL_MS = 10 * 60_000;
 const CODE_TTL_MS = 60_000;
@@ -115,7 +116,10 @@ export function oauthRoutes(deps: Deps) {
     // client 或 redirect_uri 不對時，不能導回去（避免 open redirect），直接顯示錯誤
     if (!client)
       throw new ApiError(400, "/problems/oauth-invalid-client", "未知的應用程式（client_id）");
-    if (!q.redirect_uri || !client.redirectUris.includes(q.redirect_uri)) {
+    if (
+      !q.redirect_uri ||
+      !client.redirectUris.some((registered) => matchesRedirectUri(registered, q.redirect_uri))
+    ) {
       throw new ApiError(400, "/problems/oauth-invalid-redirect", "redirect_uri 與註冊的不符");
     }
     const back = (error: string, description: string) => {

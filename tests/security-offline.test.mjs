@@ -39,6 +39,68 @@ function evaluate(path, exports, globals = {}) {
 }
 
 const dates = evaluate("apps/api/src/trips/days.ts", "datesBetween", { MAX_TRIP_DAYS: 60 });
+const { matchesRedirectUri } = evaluate("apps/api/src/oauth/redirect.ts", "matchesRedirectUri");
+test("OAuth: Codex and other registered loopback callbacks accept ephemeral ports", () => {
+  for (const host of ["127.0.0.1", "[::1]", "localhost"]) {
+    for (const port of [1, 59853, 65535]) {
+      assert.equal(
+        matchesRedirectUri(`http://${host}/callback`, `http://${host}:${port}/callback`),
+        true,
+      );
+      assert.equal(
+        matchesRedirectUri(`http://${host}:3000/callback`, `http://${host}:${port}/callback`),
+        true,
+      );
+    }
+  }
+});
+test("OAuth: loopback exception preserves host, path, query, and raw encoding", () => {
+  const registered = "http://127.0.0.1/callback";
+  for (const requested of [
+    "http://localhost:59853/callback",
+    "http://[::1]:59853/callback",
+    "http://127.0.0.2:59853/callback",
+    "http://127.1:59853/callback",
+    "http://2130706433:59853/callback",
+    "http://127.0.0.1.evil.example:59853/callback",
+    "http://127.0.0.1:59853/other",
+    "http://127.0.0.1:59853/callback/",
+    "http://127.0.0.1:59853/a/../callback",
+    "http://127.0.0.1:59853/%63allback",
+    "http://127.0.0.1:59853/callback?next=evil",
+    "http://127.0.0.1:59853/callback#",
+    "http://127.0.0.1:59853/callback#fragment",
+    "http://user@127.0.0.1:59853/callback",
+    "http://127.0.0.1:59853@evil.example/callback",
+    "http://127.0.0.1:59853\\callback",
+    "http://127.0.0.1:59853/call\nback",
+    "http://127.0.0.1:59853/callback\n",
+    "http://127.0.0.1:0/callback",
+    "http://127.0.0.1:65536/callback",
+    "https://127.0.0.1:59853/callback",
+  ]) {
+    assert.equal(matchesRedirectUri(registered, requested), false, requested);
+  }
+  assert.equal(
+    matchesRedirectUri("http://127.0.0.1/callback?x=1", "http://127.0.0.1:59853/callback?x=1"),
+    true,
+  );
+  assert.equal(
+    matchesRedirectUri("http://127.0.0.1/callback?x=1", "http://127.0.0.1:59853/callback?x=2"),
+    false,
+  );
+});
+test("OAuth: HTTPS redirects still require an exact string match", () => {
+  const callback = "https://chatgpt.com/connector_platform_oauth_redirect";
+  assert.equal(matchesRedirectUri(callback, callback), true);
+  assert.equal(matchesRedirectUri(callback, callback.replace(".com/", ".com:443/")), false);
+  assert.equal(matchesRedirectUri(callback, `${callback}/`), false);
+  assert.equal(
+    matchesRedirectUri("https://127.0.0.1/callback", "https://127.0.0.1:59853/callback"),
+    false,
+  );
+  assert.equal(matchesRedirectUri(callback, "not a URL"), false);
+});
 test("SEC-04: inclusive 60 days accepted; 61 days and year 9999 rejected", () => {
   assert.equal(dates.datesBetween("2026-01-01", "2026-03-01").length, 60);
   for (const [a, b] of [
