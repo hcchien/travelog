@@ -112,18 +112,19 @@ export function oauthRoutes(deps: Deps) {
   // ---- 授權端點：驗證後轉到 Web 的同意頁
   app.get("/oauth/authorize", async (c) => {
     const q = c.req.query();
+    const redirectUri = q.redirect_uri;
     const client = q.client_id ? await lookup(q.client_id) : null;
     // client 或 redirect_uri 不對時，不能導回去（避免 open redirect），直接顯示錯誤
     if (!client)
       throw new ApiError(400, "/problems/oauth-invalid-client", "未知的應用程式（client_id）");
     if (
-      !q.redirect_uri ||
-      !client.redirectUris.some((registered) => matchesRedirectUri(registered, q.redirect_uri))
+      !redirectUri ||
+      !client.redirectUris.some((registered) => matchesRedirectUri(registered, redirectUri))
     ) {
       throw new ApiError(400, "/problems/oauth-invalid-redirect", "redirect_uri 與註冊的不符");
     }
     const back = (error: string, description: string) => {
-      const u = new URL(q.redirect_uri as string);
+      const u = new URL(redirectUri);
       u.searchParams.set("error", error);
       u.searchParams.set("error_description", description);
       if (q.state) u.searchParams.set("state", q.state);
@@ -142,7 +143,7 @@ export function oauthRoutes(deps: Deps) {
       .insert(schema.oauthRequests)
       .values({
         clientId: client.clientId,
-        redirectUri: q.redirect_uri,
+        redirectUri,
         scope: parseScopes(q.scope).join(" "),
         state: q.state ?? null,
         codeChallenge: q.code_challenge,
