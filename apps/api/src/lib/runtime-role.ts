@@ -15,7 +15,12 @@ export async function provisionRuntimeRole(
     await tx`SELECT pg_advisory_xact_lock(742091223)`;
     const [owner] = await tx`SELECT current_user AS name, current_database() AS database`;
     if (!owner || owner.name === role) throw new Error("migration 不可使用 runtime 身分");
-    const [existing] = await tx`SELECT rolname FROM pg_roles WHERE rolname = ${role}`;
+    const [existing] =
+      await tx`SELECT rolname, rolsuper, rolreplication, rolbypassrls FROM pg_roles WHERE rolname = ${role}`;
+    // Cloud SQL migration users cannot ALTER superuser-only attributes, even to disable them.
+    // New roles default to false; reject an existing privileged role rather than weakening this check.
+    if (existing && (existing.rolsuper || existing.rolreplication || existing.rolbypassrls))
+      throw new Error("runtime 帳號不可具有 SUPERUSER、REPLICATION 或 BYPASSRLS 權限");
     if (!existing) await tx.unsafe(`CREATE ROLE travelog_runtime NOLOGIN`);
     const memberships = await tx`SELECT parent.rolname FROM pg_auth_members m
       JOIN pg_roles parent ON parent.oid = m.roleid
@@ -26,7 +31,7 @@ export async function provisionRuntimeRole(
       await tx.unsafe(command!.statement);
     }
     const [alter] = await tx`SELECT format(
-      'ALTER ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L',
+      'ALTER ROLE %I LOGIN NOCREATEDB NOCREATEROLE PASSWORD %L',
       ${role}::text, ${password}::text) AS statement`;
     await tx.unsafe(alter!.statement);
     const [database] =
