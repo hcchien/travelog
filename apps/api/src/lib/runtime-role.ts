@@ -22,18 +22,18 @@ export async function provisionRuntimeRole(
       JOIN pg_roles child ON child.oid = m.member WHERE child.rolname = ${role}`;
     for (const member of memberships) {
       const [command] =
-        await tx`SELECT format('REVOKE %I FROM %I', ${member.rolname}, ${role}) AS statement`;
+        await tx`SELECT format('REVOKE %I FROM %I', ${member.rolname}::text, ${role}::text) AS statement`;
       await tx.unsafe(command!.statement);
     }
     const [alter] = await tx`SELECT format(
       'ALTER ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L',
-      ${role}, ${password}) AS statement`;
+      ${role}::text, ${password}::text) AS statement`;
     await tx.unsafe(alter!.statement);
     const [database] =
-      await tx`SELECT format('REVOKE CREATE, TEMPORARY ON DATABASE %I FROM PUBLIC', ${owner.database}) AS statement`;
+      await tx`SELECT format('REVOKE CREATE, TEMPORARY ON DATABASE %I FROM PUBLIC', ${owner.database}::text) AS statement`;
     await tx.unsafe(database!.statement);
     const [connect] =
-      await tx`SELECT format('GRANT CONNECT ON DATABASE %I TO %I', ${owner.database}, ${role}) AS statement`;
+      await tx`SELECT format('GRANT CONNECT ON DATABASE %I TO %I', ${owner.database}::text, ${role}::text) AS statement`;
     await tx.unsafe(connect!.statement);
     await tx`REVOKE CREATE ON SCHEMA public FROM PUBLIC`;
     await tx`REVOKE ALL ON SCHEMA public FROM travelog_runtime`;
