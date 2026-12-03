@@ -14,7 +14,8 @@ steps:
       - -c
       - |
         set -euo pipefail
-        TAG="${SHORT_SHA:-${_TAG}}"
+        TAG="${SHORT_SHA}"
+        if [ -z "$${TAG}" ]; then TAG="${_TAG}"; fi
         docker pull "${_REGISTRY}/api:latest" || true
         docker build \
           -f apps/api/Dockerfile \
@@ -39,7 +40,8 @@ steps:
           echo "Missing Maps browser key: set _NEXT_PUBLIC_GOOGLE_MAPS_KEY in the Cloud Build trigger or submission."
           exit 1
         fi
-        TAG="${SHORT_SHA:-${_TAG}}"
+        TAG="${SHORT_SHA}"
+        if [ -z "$${TAG}" ]; then TAG="${_TAG}"; fi
         docker pull "${_REGISTRY}/web:latest" || true
         docker build \
           -f apps/web/Dockerfile \
@@ -62,7 +64,8 @@ steps:
       - -c
       - |
         set -euo pipefail
-        TAG="${SHORT_SHA:-${_TAG}}"
+        TAG="${SHORT_SHA}"
+        if [ -z "$${TAG}" ]; then TAG="${_TAG}"; fi
         gcloud run jobs deploy "${_PREFIX}-migrate" \
           --image="${_REGISTRY}/api:$${TAG}" \
           --region="${_REGION}" \
@@ -88,7 +91,8 @@ steps:
       - -c
       - |
         set -euo pipefail
-        TAG="${SHORT_SHA:-${_TAG}}"
+        TAG="${SHORT_SHA}"
+        if [ -z "$${TAG}" ]; then TAG="${_TAG}"; fi
         gcloud run jobs deploy "${_PREFIX}-maintenance" \
           --image="${_REGISTRY}/api:$${TAG}" --region="${_REGION}" \
           --service-account="${_API_SERVICE_ACCOUNT}" \
@@ -106,7 +110,8 @@ steps:
       - -c
       - |
         set -euo pipefail
-        TAG="${SHORT_SHA:-${_TAG}}"
+        TAG="${SHORT_SHA}"
+        if [ -z "$${TAG}" ]; then TAG="${_TAG}"; fi
         gcloud run deploy "${_PREFIX}-api" \
           --image="${_REGISTRY}/api:$${TAG}" \
           --region="${_REGION}" \
@@ -137,7 +142,8 @@ steps:
       - -c
       - |
         set -euo pipefail
-        TAG="${SHORT_SHA:-${_TAG}}"
+        TAG="${SHORT_SHA}"
+        if [ -z "$${TAG}" ]; then TAG="${_TAG}"; fi
         gcloud run deploy "${_PREFIX}-web" \
           --image="${_REGISTRY}/web:$${TAG}" \
           --region="${_REGION}" \
