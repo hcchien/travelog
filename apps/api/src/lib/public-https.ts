@@ -1,6 +1,7 @@
+import type { LookupAddress } from "node:dns";
 import { lookup } from "node:dns/promises";
 import { request } from "node:https";
-import { BlockList, isIP } from "node:net";
+import { BlockList, isIP, type LookupFunction } from "node:net";
 
 const blocked4 = new BlockList();
 for (const [ip, prefix] of [
@@ -39,6 +40,14 @@ export function isPublicAddress(address: string): boolean {
   return kind === 6 && global6.check(address, "ipv6") && !blocked6.check(address, "ipv6");
 }
 
+/** Preserve DNS pinning for both Node lookup callback formats (including autoSelectFamily). */
+export function createPinnedLookup(pinned: LookupAddress): LookupFunction {
+  return (_hostname, options, callback) => {
+    if (options.all) callback(null, [pinned]);
+    else callback(null, pinned.address, pinned.family);
+  };
+}
+
 export async function readPublicJson(raw: string): Promise<unknown> {
   const url = new URL(raw);
   const hostname = url.hostname.replace(/^\[|\]$/g, "");
@@ -72,7 +81,7 @@ export async function readPublicJson(raw: string): Promise<unknown> {
         agent: false,
         signal,
         headers: { Accept: "application/json", "Accept-Encoding": "identity" },
-        lookup: (_hostname, _options, cb) => cb(null, pinned.address, pinned.family),
+        lookup: createPinnedLookup(pinned),
       },
       (res) => {
         if (
