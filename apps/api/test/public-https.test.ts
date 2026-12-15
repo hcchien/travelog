@@ -13,11 +13,7 @@ describe("metadata DNS pinning", () => {
 
   it("supports the single-address callback without another DNS lookup", () => {
     const callback = vi.fn();
-    createPinnedLookup({ address: "93.184.216.34", family: 4 })(
-      "client.example",
-      {},
-      callback,
-    );
+    createPinnedLookup({ address: "93.184.216.34", family: 4 })("client.example", {}, callback);
     expect(callback).toHaveBeenCalledWith(null, "93.184.216.34", 4);
   });
 
